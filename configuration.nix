@@ -22,6 +22,23 @@
 		  ExecStart = restartTrackpadScript;
 	  };
   };
+
+  # TEMPORARY: remove this service once the new battery is installed.
+  # No main battery -> the RTC stops while hibernated/off, so the clock comes
+  # back hours behind and timesyncd can get stuck. Wait for network, then
+  # force a fresh NTP sync.
+  systemd.services.resync-time-after-resume = {
+	  description = "Resync clock after resume from sleep/hibernate";
+	  wantedBy = [ "sleep.target" ];
+	  after = [ "sleep.target" ];
+	  serviceConfig = {
+		  Type = "oneshot";
+		  ExecStart = pkgs.writeShellScript "resync-time" ''
+			  ${pkgs.networkmanager}/bin/nm-online -q -t 60 || true
+			  ${pkgs.systemd}/bin/systemctl restart systemd-timesyncd.service
+		  '';
+	  };
+  };
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -160,7 +177,8 @@ system.autoUpgrade = {
    Login = {
     HandlePowerKey = "ignore";
     IdleAction = "suspend";
-    lidSwitch = "ignore";
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
     # add other options here
    };
   };
