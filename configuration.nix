@@ -1,11 +1,4 @@
 { config, libs, pkgs, ... }:
-  let restartTrackpadScript = pkgs.writeShellScript "restart-i2c" ''
-	#!/bin/sh
-	  echo "[TrackpadFix] Running restart script..." >> /var/log/trackpad.log
-	  /run/current-system/sw/bin/rmmod i2c_hid_acpi
-	  /run/current-system/sw/bin/modprobe i2c_hid_acpi
-	  '';
-  in
 {
   imports =
     [ # Include the results of the hardware scan.
@@ -13,15 +6,6 @@
       ./vm.nix
     ];
 
-  systemd.services.restart-trackpad = {
-	  description = "Reset i2c_hid_acpi after resume from sleep/hibernate";
-	  wantedBy = [ "sleep.target" ];
-	  after = [ "sleep.target" ];
-	  serviceConfig = {
-		  Type = "oneshot";
-		  ExecStart = restartTrackpadScript;
-	  };
-  };
 
   # TEMPORARY: remove this service once the new battery is installed.
   # No main battery -> the RTC stops while hibernated/off, so the clock comes
@@ -42,13 +26,6 @@
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
-
-  # VanishCam: virtual webcam Teams can use (loaded on boot)
-  boot.extraModulePackages = with config.boot.kernelPackages; [ v4l2loopback ];
-  boot.kernelModules = [ "v4l2loopback" ];
-  boot.extraModprobeConfig = ''
-    options v4l2loopback devices=1 video_nr=10 card_label="VanishCam" exclusive_caps=1
-  '';
 
   boot.kernel.sysctl = {
   	"net.ipv4.ip_unprivileged_port_start" = 80;
@@ -126,16 +103,14 @@
   # Enable thermald
   services.thermald.enable = true;
 
-  # restart trackpad service
-  # systemd.services.restart-trackpad = {
-  #  description = "Reset i2c_hid_acpi after resume from hibernate";
-  #  wantedBy = [ "sleep.target" "suspend.target" "hibernate.target" "hybrid-sleep.target" ];
-  #  after = [ "suspend.target" "hibernate.target" "hybrid-sleep.target" ];
-  #  serviceConfig = {
-  #    Type = "oneshot";
-  #    ExecStart = "/run/current-system/sw/bin/sh -c 'rmmod i2c_hid_acpi && modprobe i2c_hid_acpi'";
-#  };
-# };
+  # Keep the touchpad and its I2C controller out of runtime power saving.
+  # The Goodix touchpad (MSFT0001:01, 27C6:01E0) fails to wake from it.
+  services.udev.extraRules = ''
+    ACTION=="add|bind", SUBSYSTEM=="pci", KERNEL=="0000:00:15.0", ATTR{power/control}="on"
+    ACTION=="add|bind", SUBSYSTEM=="platform", KERNEL=="i2c_designware.0", ATTR{power/control}="on"
+    ACTION=="add|bind", SUBSYSTEM=="i2c", KERNEL=="i2c-MSFT0001:01", ATTR{power/control}="on"
+  '';
+
 
 system.autoUpgrade = {
   enable = true;
