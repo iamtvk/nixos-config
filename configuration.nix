@@ -151,7 +151,7 @@ system.autoUpgrade = {
   services.logind.settings = {
    Login = {
     HandlePowerKey = "ignore";
-    IdleAction = "suspend";
+    IdleAction = "ignore";
     HandleLidSwitch = "ignore";
     HandleLidSwitchExternalPower = "ignore";
     # add other options here
