@@ -63,8 +63,24 @@
   systemd.services.docker.environment = {
 	  DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER = "builtin";
   };
+  # No sleep of any kind: run like a desktop while plugged in.
+  # Suspend has no working driver on this CPU, and without a battery
+  # hibernate/suspend are pointless. Allow*=no makes logind refuse a sleep
+  # request at once, instead of looping on a masked unit (that loop hung
+  # the machine on 2026-11-30 00:19).
   systemd.services."systemd-suspend".enable = false;
   systemd.services."systemd-hybrid-sleep".enable = false;
+  systemd.sleep.settings.Sleep = {
+    AllowSuspend = "no";
+    AllowHibernation = "no";
+    AllowHybridSleep = "no";
+    AllowSuspendThenHibernate = "no";
+  };
+
+  # TEMPORARY while there is no battery: UPower still reports a phantom
+  # 0% battery, so never let it take a critical-battery action.
+  services.upower.criticalPowerAction = "Ignore";
+  services.upower.allowRiskyCriticalPowerAction = true;
 
 
   # Enable networking.
@@ -154,6 +170,8 @@ system.autoUpgrade = {
     IdleAction = "ignore";
     HandleLidSwitch = "ignore";
     HandleLidSwitchExternalPower = "ignore";
+    HandleSuspendKey = "ignore";
+    HandleHibernateKey = "ignore";
     # add other options here
    };
   };
