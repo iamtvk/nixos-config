@@ -27,6 +27,11 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  # The machine hard-freezes only while idle (screen static or off), with
+  # nothing in the logs. Panel Self Refresh is the usual cause of idle-only
+  # hangs on 12th-gen Intel graphics, so turn it off.
+  boot.kernelParams = [ "i915.enable_psr=0" ];
+
   boot.kernel.sysctl = {
   	"net.ipv4.ip_unprivileged_port_start" = 80;
   };
