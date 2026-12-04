@@ -7,30 +7,9 @@
     ];
 
 
-  # TEMPORARY: remove this service once the new battery is installed.
-  # No main battery -> the RTC stops while hibernated/off, so the clock comes
-  # back hours behind and timesyncd can get stuck. Wait for network, then
-  # force a fresh NTP sync.
-  systemd.services.resync-time-after-resume = {
-	  description = "Resync clock after resume from sleep/hibernate";
-	  wantedBy = [ "sleep.target" ];
-	  after = [ "sleep.target" ];
-	  serviceConfig = {
-		  Type = "oneshot";
-		  ExecStart = pkgs.writeShellScript "resync-time" ''
-			  ${pkgs.networkmanager}/bin/nm-online -q -t 60 || true
-			  ${pkgs.systemd}/bin/systemctl restart systemd-timesyncd.service
-		  '';
-	  };
-  };
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
-
-  # The machine hard-freezes only while idle (screen static or off), with
-  # nothing in the logs. Panel Self Refresh is the usual cause of idle-only
-  # hangs on 12th-gen Intel graphics, so turn it off.
-  boot.kernelParams = [ "i915.enable_psr=0" ];
 
   boot.kernel.sysctl = {
   	"net.ipv4.ip_unprivileged_port_start" = 80;
@@ -68,24 +47,22 @@
   systemd.services.docker.environment = {
 	  DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER = "builtin";
   };
-  # No sleep of any kind: run like a desktop while plugged in.
-  # Suspend has no working driver on this CPU, and without a battery
-  # hibernate/suspend are pointless. Allow*=no makes logind refuse a sleep
-  # request at once, instead of looping on a masked unit (that loop hung
-  # the machine on 2026-11-30 00:19).
+  # Suspend has no working driver on this CPU, so suspend and every mode
+  # that uses it stay off. Allow*=no makes logind refuse a sleep request at
+  # once, instead of looping on a masked unit (that loop hung the machine
+  # on 2026-11-30 00:19). Hibernate (to the swap partition) is allowed.
   systemd.services."systemd-suspend".enable = false;
   systemd.services."systemd-hybrid-sleep".enable = false;
+  # Tell the kernel where to find the hibernation image at boot.
+  boot.resumeDevice = "/dev/disk/by-uuid/4c780364-fc5c-4352-a6fc-08e82f7a25f7";
   systemd.sleep.settings.Sleep = {
     AllowSuspend = "no";
-    AllowHibernation = "no";
+    AllowHibernation = "yes";
     AllowHybridSleep = "no";
     AllowSuspendThenHibernate = "no";
   };
-
-  # TEMPORARY while there is no battery: UPower still reports a phantom
-  # 0% battery, so never let it take a critical-battery action.
-  services.upower.criticalPowerAction = "Ignore";
-  services.upower.allowRiskyCriticalPowerAction = true;
+  # On critical battery, hibernate (the default, HybridSleep, needs suspend).
+  services.upower.criticalPowerAction = "Hibernate";
 
 
   # Enable networking.
